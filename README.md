@@ -15,7 +15,12 @@ Read-only Home Assistant custom integration that retrieves historical electricit
 
 ## Installation
 
-### HACS
+### Marketplace (Home Assistant 2026.11 and later)
+
+1. Open Settings, Marketplace, and add this repository as a custom repository (URL: https://github.com/bursaar01/HA-caruna). Menu labels may vary slightly between versions.
+2. Select Install; Home Assistant takes you straight into the Caruna+ setup flow.
+
+### HACS (Home Assistant 2026.10 and earlier)
 
 1. Add this repository as a custom repository in HACS (category: Integration).
 2. Install "Caruna+" and restart Home Assistant.
