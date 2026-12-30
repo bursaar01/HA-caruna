@@ -1,0 +1,169 @@
+# Caruna+ Home Assistant Integration Plan
+
+## Status
+
+Phase 0 completed on 2026-12-30. See [SPIKE.md](SPIKE.md) for the sanitized evidence and verification log. The user confirmed the portal values, kWh unit, latest interval, and absence of estimated/corrected readings, and accepted reauthentication-only token handling plus the recorded browser deviation. Decision: **conditional GO for Phase 1**. No integration code has been implemented.
+
+## 1. Objective
+
+Build a read-only, HACS-compatible Home Assistant custom integration that retrieves historical electricity consumption for the user's apartment from Caruna+ and exposes it as Home Assistant sensors and long-term statistics.
+
+The first release targets hourly and daily consumption history. Caruna+ normally makes the previous day's data available by approximately 15:00; this is not a real-time power source.
+
+## 2. Decisions and scope
+
+### Source decision
+
+| Source | Decision | Reason |
+| --- | --- | --- |
+| Caruna+ | Selected for v1 | Provides apartment-level hourly/daily history, but uses an unofficial browser-login/API flow that must be validated |
+| Fingrid open data at data.fingrid.fi | Not a household data source | Its API key provides access to public or aggregated datasets, not the user's metering point |
+| ENTSO-E Transparency Platform | Not a household data source | Provides market/grid data such as system load, generation, prices, and transmission data |
+| Fingrid Datahub | Fallback if Caruna+ is not viable | Official customer-data channel, but programmatic access requires the appropriate authorised party/interface and customer authorisation |
+| Meter HAN/P1 | Deferred | Real-time monitoring requires compatible local hardware and is a separate workstream |
+
+### In scope for v1
+
+- Read-only access to the user's own Caruna+ account
+- Authentication and reauthentication through the Home Assistant UI
+- Metering-point discovery and selection
+- Latest available hourly consumption
+- Latest available daily consumption
+- Historical backfill with idempotent imports
+- Correct Europe/Helsinki timestamp handling, including DST transitions
+- HACS packaging, documentation, and automated tests
+
+### Out of scope for v1
+
+- Real-time power or current instantaneous demand
+- Fingrid open-data and ENTSO-E sensors
+- Solar production/export unless the spike confirms it and the scope is explicitly expanded
+- Changes to Caruna contracts, assets, metering points, or account settings
+- Bypassing MFA, CAPTCHA, access controls, or Caruna's terms
+
+## 3. Mandatory gate: read-only Caruna+ spike
+
+Implementation must not start until this gate produces a sanitized report and an explicit go decision.
+
+### Safety constraints
+
+- Use the user's own account locally. Never request credentials in chat or commit them to the repository.
+- Treat HAR files, cookies, tokens, and raw responses as secrets.
+- Authentication requests and data GET requests are allowed; no Caruna data or account mutations are allowed.
+- Use a small number of requests and avoid aggressive polling or repeated logins.
+- Stop if automated access is prohibited or security controls cannot be handled legitimately.
+
+### Procedure
+
+1. Use a clean browser profile and open Developer Tools → Network. Enable Preserve log and Disable cache.
+2. Log in to Caruna+ manually and record the redirect, form, and token-exchange sequence. Record field names and status codes, not secret values.
+3. Open the consumption views and identify the profile/customer, metering-point discovery, and energy requests.
+4. Capture one hourly-day response and one daily/month response. Record request parameters, response schemas, units, and interval timestamps.
+5. Inspect token expiry locally, including expiry response fields or JWT exp where present. Record normal renewal behavior and expired-token responses without repeatedly logging in.
+6. Record metering-point count, types, stable identifiers, and multiple-point behavior. Redact customer numbers, GSRNs, asset IDs, addresses, and coordinates from shared evidence.
+7. Compare sampled values and the latest available interval with the Caruna+ portal.
+8. If testing an existing Python client, use a disposable virtual environment and record the repository commit and dependency versions. Provide credentials through local environment variables only.
+9. Produce a sanitized spike report and delete raw captures after fixtures have been sanitized.
+
+### Required spike evidence
+
+- Current login sequence and any MFA/CAPTCHA or terms constraints
+- Token issue, expiry, renewal, and reauthentication behavior
+- Metering-point discovery result with identifiers redacted
+- Hourly and daily request parameters and response schemas
+- Latest available data compared with the portal
+- Timestamp, DST, null, estimated, corrected, and anomalous-value observations
+- Exact read-only requests used
+- Explicit go/no-go decision and remaining questions
+
+### Go/no-go criteria
+
+Proceed only if authentication can be handled legitimately, token renewal is understood, metering points are discoverable, hourly/daily semantics are clear, and sampled values match the portal. Otherwise stop and evaluate an authorised Datahub route or manual export rather than bypassing controls.
+
+## 4. Proposed architecture
+
+Flow: Caruna+ → isolated async client → normalized data models → DataUpdateCoordinator → Home Assistant entities and statistics.
+
+Planned structure:
+
+- custom_components/caruna_plus/__init__.py — config-entry setup and teardown
+- custom_components/caruna_plus/api.py — authentication, discovery, energy queries, and normalized models
+- custom_components/caruna_plus/config_flow.py — account validation, metering-point selection, options, and reauth
+- custom_components/caruna_plus/coordinator.py — polling, backoff, availability, and token-error handling
+- custom_components/caruna_plus/entity.py — shared device and entity behavior
+- custom_components/caruna_plus/sensor.py — consumption and diagnostic sensors
+- custom_components/caruna_plus/const.py — integration constants
+- custom_components/caruna_plus/manifest.json — integration metadata and dependencies
+- custom_components/caruna_plus/strings.json and translations/ — UI text
+- custom_components/caruna_plus/services.yaml — backfill service definition if implemented
+- tests/ — client contract, config-flow, coordinator, entity, and backfill tests
+- hacs.json and README.md — distribution and user documentation
+
+The client must remain independent of Home Assistant entity logic so the unofficial authentication implementation can be replaced without rewriting sensors.
+
+## 5. Data and entity requirements
+
+- Treat Caruna values as interval energy in kWh, not instantaneous power in kW or necessarily cumulative register readings.
+- Do not apply TOTAL_INCREASING to resetting hourly interval values. Design cumulative/statistics entities separately and validate them with the Energy Dashboard.
+- Use stable GSRN/asset identifiers for unique IDs, never addresses or email addresses.
+- Convert UTC timestamps correctly for Europe/Helsinki and handle DST gaps and duplicate intervals.
+- Key backfill by metering point and interval start so retries and restarts do not duplicate data.
+- Preserve null, estimated, corrected, and suspicious readings explicitly; do not silently convert them to zero or discard them using an arbitrary threshold.
+- Use low-frequency configurable polling with a targeted retry after Caruna's normal daily update window.
+- Never log credentials, tokens, cookies, or sensitive raw payloads.
+
+## 6. Delivery phases
+
+| Phase | Work | Exit criteria |
+| --- | --- | --- |
+| 0. Spike | Complete the read-only investigation above | Sanitized report, portal comparison, and explicit go decision |
+| 1. Scaffold | Create the integration skeleton, manifest, config flow, and test harness | Home Assistant loads the integration and validates an account through the UI |
+| 2. Client | Implement async auth, token cache, discovery, energy queries, normalization, errors, and redaction | Contract tests pass against sanitized fixtures |
+| 3. Entities | Add coordinator, options, sensors, stable unique IDs, and availability | Entities update correctly and survive restart |
+| 4. History | Add backfill, DST handling, data-quality handling, and statistics support | Repeated imports are idempotent and Energy Dashboard behavior is validated |
+| 5. Release | Add docs, CI, linting, HACS validation, and final live read-only smoke test | Required checks pass and sampled values match Caruna+ |
+
+## 7. Verification plan
+
+| Claim | Minimum evidence | Owner |
+| --- | --- | --- |
+| The current Caruna+ flow and payloads are understood | Sanitized spike report and portal comparison | Creation session |
+| Authentication and reauth are secure and reliable | Config-flow/reauth tests, expired-token tests, and log review | Implementation plus reviewer |
+| Returned consumption is accurate | Mocked contract tests plus a live sampled comparison with Caruna+ | Implementation plus user |
+| History and statistics are correct | DST, null, restart, repeated-backfill, and Energy Dashboard checks | Implementation plus reviewer |
+| The integration is releasable | Exact test/lint/hassfest/HACS commands with exit statuses and logs | Creation session |
+
+Record the exact commands, exit statuses, and relevant log/report evidence when verification is executed. Re-run affected checks after any edit.
+
+## 8. Risks and mitigations
+
+| Risk | Mitigation |
+| --- | --- |
+| Caruna changes the unofficial login flow or payloads | Isolate the client, use contract fixtures, provide clear reauth/errors, and keep the spike report current |
+| Credentials or tokens leak | Use UI/local environment input, redact captures, exclude secrets from logs and fixtures, and never commit raw HAR files |
+| Incorrect or anomalous readings | Compare with the portal, preserve quality flags, and quarantine suspicious values for review |
+| DST or backfill duplicates | Use interval-start identity and explicit Europe/Helsinki tests |
+| Incorrect Energy Dashboard statistics | Separate interval energy from cumulative statistics and validate in Home Assistant |
+| Rate limiting or service downtime | Use low-frequency polling, timeouts, exponential backoff, and availability reporting |
+
+## 9. Assumptions and open items
+
+- The user owns the Caruna+ account and accepts the maintenance and terms risks of an unofficial API.
+- V1 is consumption-only; production/export requires explicit scope expansion.
+- Multiple metering points will be supported only if the spike confirms their behavior.
+- The target Home Assistant version and development environment will be fixed during scaffolding.
+- Existing pycaruna projects are reference material, not verified dependencies.
+- No live Caruna+ compatibility claim is made until phase 0 completes.
+
+## 10. Creation-session starting brief
+
+Start with phase 0 only. Run the read-only spike locally with the user's account, keep all credentials and raw captures out of chat and the repository, and deliver the sanitized report with a go/no-go recommendation. Do not begin implementation until that gate is accepted.
+
+## Reference sources
+
+- Caruna metering data: https://caruna.fi/en/customer-service-and-electrical-matters/energy-monitoring/electricity-consumption-and-evaluation-metering-data
+- Fingrid open-data API instructions: https://data.fingrid.fi/en/instructions
+- Fingrid Datahub: https://www.fingrid.fi/en/electricity-market/datahub/
+- ENTSO-E API sitemap: https://transparencyplatform.zendesk.com/hc/en-us/articles/15692855254548-Sitemap-for-Restful-API-Integration
+- Python reference client: https://github.com/Jalle19/pycaruna
+- Additional reference client: https://github.com/kimmolinna/pycaruna
