@@ -68,6 +68,7 @@ def _mock_client(mock_class, *, account=None, side_effect=None) -> None:
     mock_class.return_value.async_validate_account = AsyncMock(
         return_value=account, side_effect=side_effect
     )
+    mock_class.return_value.async_close = AsyncMock()
 
 
 def _entry_data(**overrides):

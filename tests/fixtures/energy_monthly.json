@@ -1,0 +1,14 @@
+[
+  {
+    "timestamp": "2026-12-01T00:00:00+02:00",
+    "totalConsumption": 12.5,
+    "invoicedConsumption": 12.5,
+    "statuses": {"totalConsumption": 150, "invoicedConsumption": 150}
+  },
+  {
+    "timestamp": "2026-12-02T00:00:00+02:00",
+    "totalConsumption": 10.0,
+    "invoicedConsumption": 10.0,
+    "statuses": {"totalConsumption": 150, "invoicedConsumption": 150}
+  }
+]

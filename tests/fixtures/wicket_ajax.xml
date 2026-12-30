@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ajax-response>
+<redirect><![CDATA[./wicket/bookmarkable/test.Page?4-test-redirect]]></redirect>
+</ajax-response>

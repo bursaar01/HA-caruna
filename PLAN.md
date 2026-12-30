@@ -15,6 +15,17 @@ Phase 1 (scaffold) completed on 2026-12-30. Delivered: the integration skeleton 
 
 Environment note: the first dependency resolve pulled habluetooth 10.0.1, newer than the HA 2026.10.4 bluetooth manifest pin (7.1.2), which broke the pytest-homeassistant-custom-component autouse Bluetooth fixture (`habluetooth.util.recover_adapter` no longer exists). `requirements_test.txt` therefore pins the bluetooth stack to the HA 2026.10.4 manifest versions (habluetooth 7.1.2, bluetooth-auto-recovery 1.6.4, bleak 3.0.2, bluetooth-adapters 2.4.0, bleak-retry-connector 4.7.1, bluetooth-data-tools 1.29.24); the clean-room repro above verifies those pins. Test coverage: integration load and manifest, entry setup/unload, user flow success (single and multiple metering points), invalid auth, connection failure, unknown error, no metering points, already configured, reauth success, reauth invalid auth.
 
+Phase 2 (client) completed on 2026-12-30. `api.py` now implements the full async client: the spike-verified login flow (authorization login, OAuth2 authorize page, Wicket credential form, commonauth redirect hops, token exchange), an opaque token cache with expiry margin and silent re-login, one re-login retry on HTTP 403, consumption metering point discovery, daily and monthly energy queries, and normalization that preserves nulls, raw status codes, and timestamp offsets (naive timestamps localize to Europe/Helsinki, never UTC). Errors are sanitized (step names and HTTP statuses only; no URLs, identifiers, tokens, or payload fragments) and the client issues only auth POSTs and data GETs. The config flow closes the client after validation. Contract tests run against sanitized fixtures in `tests/fixtures/`; live compatibility is still not claimed (phase 5 live smoke test), and multiple-point, live-DST, and true expired-token behavior remain unverified per the spike constraints. Test requirements are unchanged from phase 1 (no new dependencies; aiohttp comes with Home Assistant). Next: phase 3 (entities).
+
+### Phase 2 verification evidence
+
+| Check | Command | Exit | Evidence |
+| --- | --- | ---: | --- |
+| Full test suite | `.venv/bin/python -m pytest tests -q` from the repo root | 0 | `23 passed in 0.36s` (11 phase 1 + 12 phase 2 contract tests) |
+| Client compile check | `.venv/bin/python -m py_compile custom_components/caruna_plus/api.py custom_components/caruna_plus/config_flow.py` | 0 | `COMPILE_OK` |
+
+Phase 2 contract coverage: full login flow request sequence including the token exchange body, discovery filtering to consumption metering points, bearer header on data GETs, token cache reuse, expiry-triggered re-login under frozen time, daily and monthly query parameters, null and raw-status preservation, naive-timestamp Helsinki localization, transient and persistent 403 handling, sanitized connection and payload errors, and a read-only request audit (no PUT/PATCH/DELETE, no campaign-seen mutation).
+
 ## 1. Objective
 
 Build a read-only, HACS-compatible Home Assistant custom integration that retrieves historical electricity consumption for the user's apartment from Caruna+ and exposes it as Home Assistant sensors and long-term statistics.
@@ -170,7 +181,7 @@ Record the exact commands, exit statuses, and relevant log/report evidence when 
 
 Start with phase 0 only. Run the read-only spike locally with the user's account, keep all credentials and raw captures out of chat and the repository, and deliver the sanitized report with a go/no-go recommendation. Do not begin implementation until that gate is accepted.
 
-Update 2026-12-30: the phase 0 gate was accepted and the phase 1 scaffold is complete; see Status. The next session starts with phase 2 (client).
+Update 2026-12-30: the phase 0 gate was accepted and phases 1 and 2 are complete; see Status. The next session starts with phase 3 (entities).
 
 ## Reference sources
 

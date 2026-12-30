@@ -1,0 +1,18 @@
+[
+  {
+    "assetId": "test-asset-1",
+    "customerId": "test-customer-1",
+    "gsrn": "10000000000000000001",
+    "contractId": "test-contract-1",
+    "type": "consumptionMeteringPoint",
+    "contractType": "test-contract-type"
+  },
+  {
+    "assetId": "test-asset-2",
+    "customerId": "test-customer-1",
+    "gsrn": "10000000000000000002",
+    "contractId": "test-contract-2",
+    "type": "energyTransferContract",
+    "contractType": "test-contract-type"
+  }
+]

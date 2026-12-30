@@ -158,6 +158,8 @@ class CarunaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
                 "Unexpected error while validating the Caruna+ account"
             )
             errors["base"] = "unknown"
+        finally:
+            await client.async_close()
         return None
 
     async def _async_finish_entry(self, point: MeteringPoint) -> ConfigFlowResult:
