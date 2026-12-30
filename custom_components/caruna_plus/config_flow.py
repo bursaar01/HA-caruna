@@ -8,8 +8,14 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
-from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
+from homeassistant.const import CONF_PASSWORD, CONF_SCAN_INTERVAL, CONF_USERNAME
+from homeassistant.core import callback
 
 from .api import (
     Account,
@@ -19,7 +25,15 @@ from .api import (
     CarunaPlusError,
     MeteringPoint,
 )
-from .const import CONF_ASSET_ID, CONF_CUSTOMER_ID, CONF_GSRN, DOMAIN
+from .const import (
+    CONF_ASSET_ID,
+    CONF_CUSTOMER_ID,
+    CONF_GSRN,
+    DEFAULT_SCAN_INTERVAL_MINUTES,
+    DOMAIN,
+    MAX_SCAN_INTERVAL_MINUTES,
+    MIN_SCAN_INTERVAL_MINUTES,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -45,6 +59,14 @@ class CarunaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         """Initialize flow state."""
         self._credentials: dict[str, str] = {}
         self._account: Account | None = None
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(
+        config_entry: ConfigEntry,
+    ) -> CarunaPlusOptionsFlow:
+        """Return the options flow handler."""
+        return CarunaPlusOptionsFlow()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -181,4 +203,32 @@ class CarunaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_ASSET_ID: point.asset_id,
                 CONF_GSRN: point.gsrn,
             },
+        )
+
+
+class CarunaPlusOptionsFlow(OptionsFlowWithReload):
+    """Handle Caruna+ options."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Manage the polling interval option."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        current = self.config_entry.options.get(
+            CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_MINUTES
+        )
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_SCAN_INTERVAL, default=current): vol.All(
+                        vol.Coerce(int),
+                        vol.Range(
+                            min=MIN_SCAN_INTERVAL_MINUTES,
+                            max=MAX_SCAN_INTERVAL_MINUTES,
+                        ),
+                    )
+                }
+            ),
         )

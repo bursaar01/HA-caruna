@@ -35,5 +35,15 @@
       "already_configured": "This metering point is already configured",
       "reauth_successful": "Reauthentication was successful"
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Caruna+ options",
+        "data": {
+          "scan_interval": "Polling interval in minutes"
+        }
+      }
+    }
   }
 }

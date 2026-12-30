@@ -40,10 +40,12 @@ async def test_integration_loads(hass: HomeAssistant) -> None:
     assert integration.manifest["domain"] == DOMAIN
     assert integration.manifest["name"] == "Caruna+"
     assert integration.manifest["config_flow"] is True
-    assert integration.manifest["version"] == "0.2.0"
+    assert integration.manifest["version"] == "0.3.0"
 
 
-async def test_setup_and_unload_entry(hass: HomeAssistant) -> None:
+async def test_setup_and_unload_entry(
+    hass: HomeAssistant, mock_client_class
+) -> None:
     """A config entry sets up and unloads cleanly."""
     entry = _mock_entry()
     entry.add_to_hass(hass)
@@ -55,3 +57,4 @@ async def test_setup_and_unload_entry(hass: HomeAssistant) -> None:
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.NOT_LOADED
+    mock_client_class.return_value.async_close.assert_awaited()

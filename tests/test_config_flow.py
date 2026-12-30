@@ -1,10 +1,11 @@
 """Tests for the Caruna+ config flow."""
 
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
 
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
+from homeassistant.const import CONF_PASSWORD, CONF_SCAN_INTERVAL, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -86,7 +87,9 @@ async def _start_user_flow(hass: HomeAssistant):
     return result
 
 
-async def test_user_flow_single_metering_point(hass: HomeAssistant) -> None:
+async def test_user_flow_single_metering_point(
+    hass: HomeAssistant, mock_client_class
+) -> None:
     """Valid credentials with one metering point create an entry directly."""
     with patch(CLIENT_PATH) as mock_class:
         _mock_client(mock_class, account=SINGLE_ACCOUNT)
@@ -158,7 +161,9 @@ async def test_user_flow_no_metering_points(hass: HomeAssistant) -> None:
     assert result["errors"] == {"base": "no_metering_points"}
 
 
-async def test_user_flow_multiple_metering_points(hass: HomeAssistant) -> None:
+async def test_user_flow_multiple_metering_points(
+    hass: HomeAssistant, mock_client_class
+) -> None:
     """Several metering points lead to a selection step before creation."""
     with patch(CLIENT_PATH) as mock_class:
         _mock_client(mock_class, account=MULTI_ACCOUNT)
@@ -204,7 +209,9 @@ async def test_user_flow_already_configured(hass: HomeAssistant) -> None:
     assert result["reason"] == "already_configured"
 
 
-async def test_reauth_flow(hass: HomeAssistant) -> None:
+async def test_reauth_flow(
+    hass: HomeAssistant, mock_client_class
+) -> None:
     """Reauth validates new credentials and updates the existing entry."""
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -270,3 +277,33 @@ async def test_reauth_flow_invalid_auth(hass: HomeAssistant) -> None:
     assert result["step_id"] == "reauth_confirm"
     assert result["errors"] == {"base": "invalid_auth"}
     assert entry.data[CONF_PASSWORD] == "old-password"
+
+
+async def test_options_flow_updates_scan_interval(
+    hass: HomeAssistant, mock_client_class, freezer
+) -> None:
+    """Options flow updates the polling interval and reloads the entry."""
+    freezer.move_to(datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc))
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=GSRN_ONE,
+        data=_entry_data(),
+        options={CONF_SCAN_INTERVAL: 30},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "init"
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SCAN_INTERVAL: 60}
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_SCAN_INTERVAL] == 60
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data.update_interval == timedelta(minutes=60)

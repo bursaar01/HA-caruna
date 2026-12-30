@@ -26,6 +26,16 @@ Phase 2 (client) completed on 2026-12-30. `api.py` now implements the full async
 
 Phase 2 contract coverage: full login flow request sequence including the token exchange body, discovery filtering to consumption metering points, bearer header on data GETs, token cache reuse, expiry-triggered re-login under frozen time, daily and monthly query parameters, null and raw-status preservation, naive-timestamp Helsinki localization, transient and persistent 403 handling, sanitized connection and payload errors, and a read-only request audit (no PUT/PATCH/DELETE, no campaign-seen mutation).
 
+Phase 3 (entities) completed on 2026-12-30. Added `coordinator.py` (DataUpdateCoordinator with monthly-then-daily fetch, latest-measured-day selection with one-month lookback, low-frequency configurable polling, a targeted 10-minute retry while the previous day is missing after the 15:00 Helsinki update window, ConfigEntryAuthFailed on persistent auth rejection, and UpdateFailed on connection or payload errors), `entity.py` (shared base with GSRN-based unique IDs and masked device names), `sensor.py` (hourly consumption, daily consumption, and a latest-interval timestamp diagnostic; raw statuses and interval metadata as attributes), an options flow for the polling interval with automatic reload, and runtime setup in `__init__.py` (client lifecycle, first refresh, platform forward, unload closes the client session). Verified: entities update with canned data, go unavailable on refresh failure, survive unload and re-setup with identical unique IDs and values, and a full reauth loop recovers from an auth failure during setup. Next: phase 4 (history).
+
+### Phase 3 verification evidence
+
+| Check | Command | Exit | Evidence |
+| --- | --- | ---: | --- |
+| Full test suite | `.venv/bin/python -m pytest tests -q` from the repo root | 0 | `37 passed in 0.60s` (23 phase 1-2 + 9 coordinator + 4 sensor + 1 options); no warnings |
+
+Phase 3 notes: HA 2026.10 rejects state class measurement together with device class energy, so the consumption sensors carry no state class until the phase 4 statistics design (interval energy must not be TOTAL_INCREASING). HA renders timestamp sensor states normalized to UTC. After unload, HA 2026.10 keeps a restored placeholder state, so restart survival is asserted via re-setup with identical unique IDs and values.
+
 ## 1. Objective
 
 Build a read-only, HACS-compatible Home Assistant custom integration that retrieves historical electricity consumption for the user's apartment from Caruna+ and exposes it as Home Assistant sensors and long-term statistics.
@@ -181,7 +191,7 @@ Record the exact commands, exit statuses, and relevant log/report evidence when 
 
 Start with phase 0 only. Run the read-only spike locally with the user's account, keep all credentials and raw captures out of chat and the repository, and deliver the sanitized report with a go/no-go recommendation. Do not begin implementation until that gate is accepted.
 
-Update 2026-12-30: the phase 0 gate was accepted and phases 1 and 2 are complete; see Status. The next session starts with phase 3 (entities).
+Update 2026-12-30: the phase 0 gate was accepted and phases 1 to 3 are complete; see Status. The next session starts with phase 4 (history).
 
 ## Reference sources
 

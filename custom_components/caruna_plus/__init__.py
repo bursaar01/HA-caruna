@@ -3,24 +3,41 @@
 from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
-type CarunaPlusConfigEntry = ConfigEntry[None]
+from .api import CarunaPlusClient
+from .const import PLATFORMS
+from .coordinator import CarunaPlusCoordinator
+
+type CarunaPlusConfigEntry = ConfigEntry[CarunaPlusCoordinator]
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: CarunaPlusConfigEntry
 ) -> bool:
-    """Set up Caruna+ from a config entry.
-
-    The API client, coordinator, sensors and statistics arrive in phases
-    2 to 4 (PLAN.md section 6); the scaffold only needs setup to succeed.
-    """
+    """Set up Caruna+ from a config entry."""
+    client = CarunaPlusClient(
+        entry.data[CONF_USERNAME],
+        entry.data[CONF_PASSWORD],
+    )
+    try:
+        coordinator = CarunaPlusCoordinator(hass, entry, client)
+        await coordinator.async_config_entry_first_refresh()
+    except Exception:
+        # Do not leak the client session when setup fails.
+        await client.async_close()
+        raise
+    entry.runtime_data = coordinator
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
 async def async_unload_entry(
     hass: HomeAssistant, entry: CarunaPlusConfigEntry
 ) -> bool:
-    """Unload a Caruna+ config entry."""
-    return True
+    """Unload a Caruna+ config entry and close the client session."""
+    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unload_ok:
+        await entry.runtime_data.client.async_close()
+    return unload_ok
