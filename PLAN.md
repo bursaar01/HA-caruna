@@ -2,7 +2,18 @@
 
 ## Status
 
-Phase 0 completed on 2026-12-30. See [SPIKE.md](SPIKE.md) for the sanitized evidence and verification log. The user confirmed the portal values, kWh unit, latest interval, and absence of estimated/corrected readings, and accepted reauthentication-only token handling plus the recorded browser deviation. Decision: **conditional GO for Phase 1**. No integration code has been implemented.
+Phase 0 completed on 2026-12-30. See [SPIKE.md](SPIKE.md) for the sanitized evidence and verification log. The user confirmed the portal values, kWh unit, latest interval, and absence of estimated/corrected readings, and accepted reauthentication-only token handling plus the recorded browser deviation. Decision: **conditional GO for Phase 1**.
+
+Phase 1 (scaffold) completed on 2026-12-30. Delivered: the integration skeleton in `custom_components/caruna_plus/` (`__init__.py`, `const.py`, `manifest.json`, `config_flow.py`, `api.py`, `strings.json`, `translations/en.json`), `hacs.json`, and the test harness (`tests/`, `pytest.ini`, `requirements_test.txt`). The config flow covers credential input, account validation, metering-point selection, duplicate abort, and reauthentication. It talks to the client boundary in `api.py`; the network implementation is phase 2 scope, so account validation is verified against that boundary in the harness and live validation against Caruna+ becomes possible when the phase 2 client lands. Home Assistant loads the integration (manifest resolution plus config-entry setup and unload). Development environment fixed: Python 3.14.9 venv in `.venv`, Home Assistant 2026.10.4, pytest 9.0.3, pytest-homeassistant-custom-component 0.13.375. Next: phase 2 (client).
+
+### Phase 1 verification evidence
+
+| Check | Command | Exit | Evidence |
+| --- | --- | ---: | --- |
+| Test suite | `.venv/bin/python -m pytest tests -q` from the repo root | 0 | `11 passed in 0.22s` |
+| Clean-room repro from pins | `TMP=/private/var/folders/rv/78w1jnxd1jd5y6nzgvg9h8w00000gn/T/opencode/caruna-phase1-verify`; `uv venv --python 3.14 "$TMP"`; `uv pip install --python "$TMP/bin/python" -r requirements_test.txt`; `"$TMP/bin/python" -m pytest tests -q` | 0 | `11 passed in 0.19s`; 152 packages installed from `requirements_test.txt` alone; temp venv removed after the run |
+
+Environment note: the first dependency resolve pulled habluetooth 10.0.1, newer than the HA 2026.10.4 bluetooth manifest pin (7.1.2), which broke the pytest-homeassistant-custom-component autouse Bluetooth fixture (`habluetooth.util.recover_adapter` no longer exists). `requirements_test.txt` therefore pins the bluetooth stack to the HA 2026.10.4 manifest versions (habluetooth 7.1.2, bluetooth-auto-recovery 1.6.4, bleak 3.0.2, bluetooth-adapters 2.4.0, bleak-retry-connector 4.7.1, bluetooth-data-tools 1.29.24); the clean-room repro above verifies those pins. Test coverage: integration load and manifest, entry setup/unload, user flow success (single and multiple metering points), invalid auth, connection failure, unknown error, no metering points, already configured, reauth success, reauth invalid auth.
 
 ## 1. Objective
 
@@ -151,13 +162,15 @@ Record the exact commands, exit statuses, and relevant log/report evidence when 
 - The user owns the Caruna+ account and accepts the maintenance and terms risks of an unofficial API.
 - V1 is consumption-only; production/export requires explicit scope expansion.
 - Multiple metering points will be supported only if the spike confirms their behavior.
-- The target Home Assistant version and development environment will be fixed during scaffolding.
+- The target Home Assistant version and development environment were fixed during scaffolding: Home Assistant 2026.10.4 on Python 3.14.9 (see Status).
 - Existing pycaruna projects are reference material, not verified dependencies.
 - No live Caruna+ compatibility claim is made until phase 0 completes.
 
 ## 10. Creation-session starting brief
 
 Start with phase 0 only. Run the read-only spike locally with the user's account, keep all credentials and raw captures out of chat and the repository, and deliver the sanitized report with a go/no-go recommendation. Do not begin implementation until that gate is accepted.
+
+Update 2026-12-30: the phase 0 gate was accepted and the phase 1 scaffold is complete; see Status. The next session starts with phase 2 (client).
 
 ## Reference sources
 

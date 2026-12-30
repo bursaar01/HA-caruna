@@ -1,0 +1,9 @@
+{
+  "domain": "caruna_plus",
+  "name": "Caruna+",
+  "config_flow": true,
+  "integration_type": "hub",
+  "iot_class": "cloud_polling",
+  "requirements": [],
+  "version": "0.1.0"
+}

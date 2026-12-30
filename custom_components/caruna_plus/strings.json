@@ -1,0 +1,39 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Caruna+",
+        "description": "Enter your Caruna+ account credentials. The integration is read-only.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
+      },
+      "metering_point": {
+        "title": "Select metering point",
+        "description": "Several metering points were found on this account. Select one to add.",
+        "data": {
+          "gsrn": "Metering point"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate Caruna+",
+        "description": "The Caruna+ session is no longer valid. Enter your credentials again.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid username or password",
+      "cannot_connect": "Could not connect to Caruna+",
+      "no_metering_points": "No consumption metering points were found on this account",
+      "unknown": "Unexpected error"
+    },
+    "abort": {
+      "already_configured": "This metering point is already configured",
+      "reauth_successful": "Reauthentication was successful"
+    }
+  }
+}
