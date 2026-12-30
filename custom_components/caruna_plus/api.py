@@ -166,7 +166,7 @@ class _PageParser(HTMLParser):
 
 
 def _wicket_redirect(text: str) -> str:
-    """Read the relative URL from a Wicket AJAX CDATA redirect.
+    """Read the URL from a Wicket AJAX CDATA redirect.
 
     A missing redirect after the credential submit means the login did
     not complete, which is how rejected credentials present themselves.
@@ -177,11 +177,11 @@ def _wicket_redirect(text: str) -> str:
         raise CarunaPlusAuthError(
             "Caruna+ login did not complete after credentials were submitted"
         )
-    relative = text[start + len(marker) + 1 :]
-    end = relative.find("]")
+    redirect = text[start + len(marker) :]
+    end = redirect.find("]")
     if end < 0:
         raise CarunaPlusAuthError("Caruna+ login returned an incomplete redirect")
-    return relative[:end]
+    return redirect[:end].strip()
 
 
 def _parse_timestamp(value: Any) -> datetime:
@@ -472,9 +472,10 @@ class CarunaPlusClient:
         fields[submit_name] = "1"
 
         # 4. Submit credentials through the Wicket AJAX endpoint.
+        credential_url = PORTAL_BASE + action
         status, text, _ = await self._async_request(
             "post",
-            PORTAL_BASE + action,
+            credential_url,
             step="credential submit",
             data=fields,
             headers=_WICKET_HEADERS,
@@ -483,7 +484,7 @@ class CarunaPlusClient:
             raise CarunaPlusResponseError(
                 f"Caruna+ login flow failed at credential submit (HTTP {status})"
             )
-        after_login_url = PORTAL_BASE + _wicket_redirect(text)
+        after_login_url = urljoin(credential_url, _wicket_redirect(text))
 
         # 5. The post-login page meta-refreshes to the continue page.
         status, text, _ = await self._async_request(

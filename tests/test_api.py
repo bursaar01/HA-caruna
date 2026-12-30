@@ -143,6 +143,28 @@ async def test_validate_account_invalid_credentials(client, aioclient_mock) -> N
     assert PASSWORD not in str(err.value)
 
 
+@pytest.mark.parametrize(
+    "redirect",
+    [
+        "/portal/wicket/bookmarkable/test.Page?4-test-redirect",
+        f"{PORTAL_BASE}/wicket/bookmarkable/test.Page?4-test-redirect",
+    ],
+)
+async def test_validate_account_resolves_wicket_redirect_shapes(
+    client, aioclient_mock, redirect
+) -> None:
+    """Root-relative and absolute Wicket redirects reach the same page."""
+    _mock_login_flow(
+        aioclient_mock,
+        wicket_response=f"<redirect><![CDATA[{redirect}]]></redirect>",
+    )
+    aioclient_mock.get(ASSETS_URL, json=_fixture_json("assets.json"))
+
+    account = await client.async_validate_account()
+
+    assert account.customer_id == "test-customer-1"
+
+
 async def test_token_cached_between_calls(client, aioclient_mock) -> None:
     """A valid token is reused; no second login happens."""
     _mock_login_flow(aioclient_mock)
