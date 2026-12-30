@@ -56,7 +56,9 @@ def _fixture_json(name: str) -> object:
     return json.loads(_fixture(name))
 
 
-def _mock_login_flow(mock, *, wicket_response: str | None = None) -> None:
+def _mock_login_flow(
+    mock, *, wicket_response: str | None = None, token_payload: object | None = None
+) -> None:
     """Register the observed login flow with sanitized fixtures."""
     mock.post(LOGIN_URL, json={"loginRedirectUrl": AUTHORIZE_URL})
     mock.get(AUTHORIZE_URL, text=_fixture("authorize.html"))
@@ -78,7 +80,12 @@ def _mock_login_flow(mock, *, wicket_response: str | None = None) -> None:
         text="",
     )
     mock.get(OPENID_RETURN_URL, text="")
-    mock.post(TOKEN_URL, json=_fixture_json("token.json"))
+    mock.post(
+        TOKEN_URL,
+        json=(
+            token_payload if token_payload is not None else _fixture_json("token.json")
+        ),
+    )
 
 
 def _login_post_count(mock) -> int:
@@ -163,6 +170,22 @@ async def test_validate_account_resolves_wicket_redirect_shapes(
     account = await client.async_validate_account()
 
     assert account.customer_id == "test-customer-1"
+
+
+@pytest.mark.parametrize("expires_at", [4_070_908_800, 4_070_908_800_000])
+async def test_validate_account_accepts_numeric_token_expiry(
+    client, aioclient_mock, expires_at
+) -> None:
+    """Epoch seconds and milliseconds both produce the same expiry."""
+    token_payload = json.loads(_fixture("token.json"))
+    token_payload["expiresAt"] = expires_at
+    _mock_login_flow(aioclient_mock, token_payload=token_payload)
+    aioclient_mock.get(ASSETS_URL, json=_fixture_json("assets.json"))
+
+    account = await client.async_validate_account()
+
+    assert account.customer_id == "test-customer-1"
+    assert client._token_expires == datetime(2099, 1, 1, tzinfo=UTC)
 
 
 async def test_token_cached_between_calls(client, aioclient_mock) -> None:

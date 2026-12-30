@@ -543,14 +543,23 @@ class CarunaPlusClient:
         user = payload.get("user")
         if not isinstance(token, str) or not token:
             raise CarunaPlusResponseError("Caruna+ token exchange returned no token")
-        if not isinstance(expires, str):
+        if isinstance(expires, (int, float)) and not isinstance(expires, bool):
+            expiry_ms = expires if expires > 100_000_000_000 else expires * 1000
+            try:
+                expires_at = datetime.fromtimestamp(expiry_ms / 1000, tz=UTC)
+            except OverflowError, OSError, ValueError:
+                raise CarunaPlusResponseError(
+                    "Caruna+ token exchange returned an invalid expiry"
+                ) from None
+        elif isinstance(expires, str):
+            try:
+                expires_at = datetime.fromisoformat(expires)
+            except ValueError:
+                raise CarunaPlusResponseError(
+                    "Caruna+ token exchange returned an invalid expiry"
+                ) from None
+        else:
             raise CarunaPlusResponseError("Caruna+ token exchange returned no expiry")
-        try:
-            expires_at = datetime.fromisoformat(expires)
-        except ValueError:
-            raise CarunaPlusResponseError(
-                "Caruna+ token exchange returned an invalid expiry"
-            ) from None
         if expires_at.tzinfo is None:
             raise CarunaPlusResponseError(
                 "Caruna+ token exchange returned a naive expiry"
