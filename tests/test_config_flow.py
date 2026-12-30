@@ -1,5 +1,6 @@
 """Tests for the Caruna+ config flow."""
 
+import logging
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
@@ -134,8 +135,11 @@ async def test_user_flow_cannot_connect(hass: HomeAssistant) -> None:
     assert result["errors"] == {"base": "cannot_connect"}
 
 
-async def test_user_flow_unknown_error(hass: HomeAssistant) -> None:
-    """An unexpected client error shows the unknown error."""
+async def test_user_flow_unknown_error(hass: HomeAssistant, caplog) -> None:
+    """An unexpected client error shows and logs the unknown error."""
+    caplog.set_level(
+        logging.WARNING, logger="custom_components.caruna_plus.config_flow"
+    )
     with patch(CLIENT_PATH) as mock_class:
         _mock_client(mock_class, side_effect=CarunaPlusError("boom"))
         result = await _start_user_flow(hass)
@@ -145,6 +149,7 @@ async def test_user_flow_unknown_error(hass: HomeAssistant) -> None:
 
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "unknown"}
+    assert "Caruna+ account validation failed: boom" in caplog.text
 
 
 async def test_user_flow_no_metering_points(hass: HomeAssistant) -> None:

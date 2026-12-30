@@ -168,7 +168,8 @@ class CarunaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
             errors["base"] = "invalid_auth"
         except CarunaPlusConnectionError:
             errors["base"] = "cannot_connect"
-        except CarunaPlusError:
+        except CarunaPlusError as err:
+            _LOGGER.warning("Caruna+ account validation failed: %s", err)
             errors["base"] = "unknown"
         except Exception:
             _LOGGER.exception("Unexpected error while validating the Caruna+ account")
