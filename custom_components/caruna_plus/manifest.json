@@ -2,6 +2,7 @@
   "domain": "caruna_plus",
   "name": "Caruna+",
   "after_dependencies": ["recorder"],
+  "categories": ["energy.meters_monitoring"],
   "codeowners": ["@bursaar01"],
   "config_flow": true,
   "documentation": "https://github.com/bursaar01/HA-caruna",
