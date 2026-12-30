@@ -40,7 +40,7 @@ async def test_integration_loads(hass: HomeAssistant) -> None:
     assert integration.manifest["domain"] == DOMAIN
     assert integration.manifest["name"] == "Caruna+"
     assert integration.manifest["config_flow"] is True
-    assert integration.manifest["version"] == "0.3.0"
+    assert integration.manifest["version"] == "0.4.0"
 
 
 async def test_setup_and_unload_entry(

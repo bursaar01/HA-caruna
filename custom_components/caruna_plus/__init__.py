@@ -5,12 +5,20 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.typing import ConfigType
 
 from .api import CarunaPlusClient
+from .history import async_register_backfill_service
 from .const import PLATFORMS
 from .coordinator import CarunaPlusCoordinator
 
 type CarunaPlusConfigEntry = ConfigEntry[CarunaPlusCoordinator]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the Caruna+ backfill service."""
+    async_register_backfill_service(hass)
+    return True
 
 
 async def async_setup_entry(

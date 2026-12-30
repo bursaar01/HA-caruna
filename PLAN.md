@@ -36,6 +36,16 @@ Phase 3 (entities) completed on 2026-12-30. Added `coordinator.py` (DataUpdateCo
 
 Phase 3 notes: HA 2026.10 rejects state class measurement together with device class energy, so the consumption sensors carry no state class until the phase 4 statistics design (interval energy must not be TOTAL_INCREASING). HA renders timestamp sensor states normalized to UTC. After unload, HA 2026.10 keeps a restored placeholder state, so restart survival is asserted via re-setup with identical unique IDs and values.
 
+Phase 4 (history) completed on 2026-12-30. Added `history.py` with DST-aware day analysis (expected 23/24/25 intervals per Helsinki calendar day, duplicate-instant detection across differing UTC offsets with kept/dropped rows recorded, null and negative counting, raw status counts), a statistics import that sends dashboard-ready external statistics (metadata with source, unit_class energy, mean_type, has_sum; rows keyed by UTC interval start with state and cumulative sum), and a `caruna_plus.backfill` service (`services.yaml`) that imports a date range chronologically per loaded entry with a 62-day cap and sanitized errors. Statistics support is implemented as recorder external-statistics import via the backfill service, separate from the live sensors, which intentionally keep no state class because interval energy must not be TOTAL_INCREASING; the Energy Dashboard consumes the imported statistic ID `caruna_plus:metering_<gsrn>_energy`. Idempotency: rows are deduplicated by UTC instant and the recorder upserts on (statistic_id, start); repeated runs of the same range produce identical payloads (tested). Known limitations recorded honestly: the cumulative sum is deterministic per run (baseline 0, chronological), so overlapping different ranges can produce inconsistent sums and users should backfill complete ranges from a fixed start; null and negative values are excluded from import but counted in the analysis; live DST behavior and live Energy Dashboard validation remain unverified and are phase 5 live-smoke scope, with DST handling verified here on synthetic transition days per the spike approach. Next: phase 5 (release).
+
+### Phase 4 verification evidence
+
+| Check | Command | Exit | Evidence |
+| --- | --- | ---: | --- |
+| Full test suite | `.venv/bin/python -m pytest tests -q` from the repo root | 0 | `47 passed in 0.79s` (37 phase 1-3 + 10 history); no warnings |
+
+Phase 4 coverage: expected interval counts for normal, spring-forward (2026-03-29, 23) and autumn-back (2026-10-25, 25) Helsinki days; duplicate-instant detection and measured-row preference; null, negative, and raw-status preservation; statistics metadata and row shape including UTC starts and cumulative sums; chronological multi-day accumulation; identical repeated runs; range validation before any request; sanitized auth errors; service registration and an end-to-end service call.
+
 ## 1. Objective
 
 Build a read-only, HACS-compatible Home Assistant custom integration that retrieves historical electricity consumption for the user's apartment from Caruna+ and exposes it as Home Assistant sensors and long-term statistics.
@@ -191,7 +201,7 @@ Record the exact commands, exit statuses, and relevant log/report evidence when 
 
 Start with phase 0 only. Run the read-only spike locally with the user's account, keep all credentials and raw captures out of chat and the repository, and deliver the sanitized report with a go/no-go recommendation. Do not begin implementation until that gate is accepted.
 
-Update 2026-12-30: the phase 0 gate was accepted and phases 1 to 3 are complete; see Status. The next session starts with phase 4 (history).
+Update 2026-12-30: the phase 0 gate was accepted and phases 1 to 4 are complete; see Status. The next session starts with phase 5 (release).
 
 ## Reference sources
 
