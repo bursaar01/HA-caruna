@@ -105,9 +105,7 @@ class CarunaPlusCoordinator(DataUpdateCoordinator[CarunaPlusData]):
             month_rows = await self.client.async_get_monthly_energy(
                 self._asset_id, year, month
             )
-            measured = [
-                row for row in month_rows if row.total_consumption is not None
-            ]
+            measured = [row for row in month_rows if row.total_consumption is not None]
             if measured:
                 latest = max(measured, key=lambda row: row.timestamp)
                 day = latest.timestamp.astimezone(HELSINKI).date()
@@ -116,9 +114,7 @@ class CarunaPlusCoordinator(DataUpdateCoordinator[CarunaPlusData]):
                 break
         hourly: tuple[EnergyInterval, ...] = ()
         if day is not None:
-            hourly = await self.client.async_get_daily_energy(
-                self._asset_id, day
-            )
+            hourly = await self.client.async_get_daily_energy(self._asset_id, day)
         return CarunaPlusData(
             day=day,
             hourly=hourly,

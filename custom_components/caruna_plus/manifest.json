@@ -1,9 +1,12 @@
 {
   "domain": "caruna_plus",
   "name": "Caruna+",
+  "codeowners": ["@bursaar01"],
   "config_flow": true,
+  "documentation": "https://github.com/bursaar01/HA-caruna",
   "integration_type": "hub",
   "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/bursaar01/HA-caruna/issues",
   "requirements": [],
-  "version": "0.4.0"
+  "version": "0.5.0"
 }

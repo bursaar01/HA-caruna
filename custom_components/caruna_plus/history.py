@@ -16,10 +16,9 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 
 import voluptuous as vol
-
 from homeassistant.components.recorder.models.statistics import (
     StatisticData,
     StatisticMeanType,
@@ -98,16 +97,14 @@ class BackfillResult:
 
 def interval_instant(row: EnergyInterval) -> datetime:
     """Return the UTC instant of the interval start; the identity key."""
-    return row.timestamp.astimezone(timezone.utc)
+    return row.timestamp.astimezone(UTC)
 
 
 def expected_intervals_for_day(day: date) -> int:
     """Return 23, 24, or 25 hourly intervals for a Helsinki calendar day."""
     start = datetime.combine(day, time.min, tzinfo=HELSINKI)
     end = datetime.combine(day + timedelta(days=1), time.min, tzinfo=HELSINKI)
-    seconds = (
-        end.astimezone(timezone.utc) - start.astimezone(timezone.utc)
-    ).total_seconds()
+    seconds = (end.astimezone(UTC) - start.astimezone(UTC)).total_seconds()
     return int(seconds / 3600)
 
 
@@ -138,9 +135,7 @@ def analyze_day(day: date, rows: tuple[EnergyInterval, ...]) -> DayAnalysis:
         expected_intervals=expected_intervals_for_day(day),
         unique_rows=unique_rows,
         duplicate_instants=tuple(conflicts),
-        null_consumption_count=sum(
-            1 for row in rows if row.total_consumption is None
-        ),
+        null_consumption_count=sum(1 for row in rows if row.total_consumption is None),
         negative_consumption_count=sum(
             1
             for row in rows

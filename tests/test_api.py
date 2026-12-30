@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
@@ -29,9 +29,7 @@ PORTAL_BASE = f"{AUTH_BASE}/portal"
 LOGIN_URL = f"{API_BASE}/api/authorization/login"
 AUTHORIZE_URL = f"{AUTH_BASE}/oauth2/authorize?client_id=test-client&state=test-state"
 LOGIN_PAGE_URL = f"{PORTAL_BASE}/ngpostResponder?req=test-req-1"
-WICKET_POST_URL = (
-    f"{PORTAL_BASE}/login?2-1.0-userIDPanel-usernameLogin-loginWithUserID"
-)
+WICKET_POST_URL = f"{PORTAL_BASE}/login?2-1.0-userIDPanel-usernameLogin-loginWithUserID"
 AFTER_LOGIN_URL = f"{PORTAL_BASE}/wicket/bookmarkable/test.Page?4-test-redirect"
 CONTINUE_URL = f"{PORTAL_BASE}/ngpostResponder?req=test-req-2"
 COMMONAUTH_URL = f"{AUTH_BASE}/commonauth?sessionDataKey=test-session-data-key"
@@ -94,9 +92,7 @@ def _login_post_count(mock) -> int:
 
 def _call_for(mock, path: str):
     """Return the first recorded call for a URL path."""
-    return next(
-        call for call in mock.mock_calls if str(call[1]).split("?")[0] == path
-    )
+    return next(call for call in mock.mock_calls if str(call[1]).split("?")[0] == path)
 
 
 @pytest.fixture
@@ -136,13 +132,9 @@ async def test_validate_account_discovers_consumption_points(
     }
 
 
-async def test_validate_account_invalid_credentials(
-    client, aioclient_mock
-) -> None:
+async def test_validate_account_invalid_credentials(client, aioclient_mock) -> None:
     """A credential submit without a Wicket redirect raises auth error."""
-    _mock_login_flow(
-        aioclient_mock, wicket_response=_fixture("login_page.html")
-    )
+    _mock_login_flow(aioclient_mock, wicket_response=_fixture("login_page.html"))
 
     with pytest.raises(CarunaPlusAuthError) as err:
         await client.async_validate_account()
@@ -163,11 +155,9 @@ async def test_token_cached_between_calls(client, aioclient_mock) -> None:
     assert _login_post_count(aioclient_mock) == 1
 
 
-async def test_expired_token_triggers_relogin(
-    client, aioclient_mock, freezer
-) -> None:
+async def test_expired_token_triggers_relogin(client, aioclient_mock, freezer) -> None:
     """An expired token causes a silent re-login with stored credentials."""
-    freezer.move_to(datetime(2098, 12, 31, 23, 0, tzinfo=timezone.utc))
+    freezer.move_to(datetime(2098, 12, 31, 23, 0, tzinfo=UTC))
     _mock_login_flow(aioclient_mock)
     aioclient_mock.get(ASSETS_URL, json=_fixture_json("assets.json"))
     aioclient_mock.get(ENERGY_URL, json=_fixture_json("energy_daily.json"))
@@ -175,7 +165,7 @@ async def test_expired_token_triggers_relogin(
     await client.async_validate_account()
     assert _login_post_count(aioclient_mock) == 1
 
-    freezer.move_to(datetime(2099, 1, 1, 0, 2, tzinfo=timezone.utc))
+    freezer.move_to(datetime(2099, 1, 1, 0, 2, tzinfo=UTC))
     await client.async_get_daily_energy(ASSET_ID, date(2026, 12, 29))
 
     assert _login_post_count(aioclient_mock) == 2
@@ -247,9 +237,7 @@ async def test_token_rejected_once_relogs_in_and_retries(
     ]
 
     async def _energy_responses(method, url, data):
-        return AiohttpClientMockResponse(
-            method=method, url=url, **responses.pop(0)
-        )
+        return AiohttpClientMockResponse(method=method, url=url, **responses.pop(0))
 
     aioclient_mock.get(ENERGY_URL, side_effect=_energy_responses)
 
@@ -301,9 +289,7 @@ async def test_malformed_energy_payload_raises_response_error(
     assert "test-customer-1" not in str(err.value)
 
 
-async def test_naive_timestamp_is_localized_to_helsinki(
-    client, aioclient_mock
-) -> None:
+async def test_naive_timestamp_is_localized_to_helsinki(client, aioclient_mock) -> None:
     """Naive timestamps localize to Europe/Helsinki, never to UTC."""
     _mock_login_flow(aioclient_mock)
     aioclient_mock.get(

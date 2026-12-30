@@ -1,6 +1,6 @@
 """Tests for the Caruna+ config flow."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 from homeassistant import config_entries
@@ -209,9 +209,7 @@ async def test_user_flow_already_configured(hass: HomeAssistant) -> None:
     assert result["reason"] == "already_configured"
 
 
-async def test_reauth_flow(
-    hass: HomeAssistant, mock_client_class
-) -> None:
+async def test_reauth_flow(hass: HomeAssistant, mock_client_class) -> None:
     """Reauth validates new credentials and updates the existing entry."""
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -283,7 +281,7 @@ async def test_options_flow_updates_scan_interval(
     hass: HomeAssistant, mock_client_class, freezer
 ) -> None:
     """Options flow updates the polling interval and reloads the entry."""
-    freezer.move_to(datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc))
+    freezer.move_to(datetime(2026, 12, 30, 12, 0, tzinfo=UTC))
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=GSRN_ONE,

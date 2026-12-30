@@ -46,6 +46,19 @@ Phase 4 (history) completed on 2026-12-30. Added `history.py` with DST-aware day
 
 Phase 4 coverage: expected interval counts for normal, spring-forward (2026-03-29, 23) and autumn-back (2026-10-25, 25) Helsinki days; duplicate-instant detection and measured-row preference; null, negative, and raw-status preservation; statistics metadata and row shape including UTC starts and cumulative sums; chronological multi-day accumulation; identical repeated runs; range validation before any request; sanitized auth errors; service registration and an end-to-end service call.
 
+Phase 5 (release) preparation completed on 2026-12-30; the live read-only smoke test is pending user execution. Added `README.md` (installation, configuration, sensors, backfill and Energy Dashboard usage, privacy notes, known limitations, and a live verification checklist), `pyproject.toml` with ruff configuration, and three CI workflows (`.github/workflows/test.yaml` running pytest and ruff on Python 3.14, `hassfest.yaml`, `hacs.yaml`). Manifest metadata required by hassfest was added (documentation, issue_tracker, codeowners derived from the repository remote). Version bumped to 0.5.0; 1.0.0 should follow a successful live smoke test. Next: the user executes the live verification checklist in `README.md`; phase 5 is complete once sampled values match Caruna+.
+
+### Phase 5 verification evidence
+
+| Check | Command | Exit | Evidence |
+| --- | --- | ---: | --- |
+| Full test suite | `.venv/bin/python -m pytest tests -q` from the repo root | 0 | `47 passed` |
+| Lint | `.venv/bin/ruff check .` | 0 | `All checks passed!` (43 issues auto-fixed, mechanical only: UTC alias, builtin TimeoutError, import order, formatting) |
+| Format | `.venv/bin/ruff format --check .` | 0 | all files formatted |
+| Structure validation | local script checking manifest required keys, hacs.json, strings.json and en.json parity, services.yaml and workflow YAML parsing, README presence | 0 | `STRUCTURE_OK` |
+
+CI note: the workflows run on GitHub after push. `gh` is not installed locally, so workflow results are reviewed in the GitHub Actions tab. hassfest and HACS validation run in CI only; the local structure script covers their static requirements.
+
 ## 1. Objective
 
 Build a read-only, HACS-compatible Home Assistant custom integration that retrieves historical electricity consumption for the user's apartment from Caruna+ and exposes it as Home Assistant sensors and long-term statistics.
@@ -201,7 +214,7 @@ Record the exact commands, exit statuses, and relevant log/report evidence when 
 
 Start with phase 0 only. Run the read-only spike locally with the user's account, keep all credentials and raw captures out of chat and the repository, and deliver the sanitized report with a go/no-go recommendation. Do not begin implementation until that gate is accepted.
 
-Update 2026-12-30: the phase 0 gate was accepted and phases 1 to 4 are complete; see Status. The next session starts with phase 5 (release).
+Update 2026-12-30: phases 1 to 4 are complete and phase 5 release preparation is done; see Status. Next: the user executes the live verification checklist in README.md; phase 5 is complete once sampled values match Caruna+.
 
 ## Reference sources
 

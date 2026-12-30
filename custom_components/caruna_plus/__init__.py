@@ -8,9 +8,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.typing import ConfigType
 
 from .api import CarunaPlusClient
-from .history import async_register_backfill_service
 from .const import PLATFORMS
 from .coordinator import CarunaPlusCoordinator
+from .history import async_register_backfill_service
 
 type CarunaPlusConfigEntry = ConfigEntry[CarunaPlusCoordinator]
 
@@ -21,9 +21,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-async def async_setup_entry(
-    hass: HomeAssistant, entry: CarunaPlusConfigEntry
-) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: CarunaPlusConfigEntry) -> bool:
     """Set up Caruna+ from a config entry."""
     client = CarunaPlusClient(
         entry.data[CONF_USERNAME],
@@ -41,9 +39,7 @@ async def async_setup_entry(
     return True
 
 
-async def async_unload_entry(
-    hass: HomeAssistant, entry: CarunaPlusConfigEntry
-) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: CarunaPlusConfigEntry) -> bool:
     """Unload a Caruna+ config entry and close the client session."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:

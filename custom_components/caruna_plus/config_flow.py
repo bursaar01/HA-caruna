@@ -7,7 +7,6 @@ from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
-
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
@@ -85,9 +84,7 @@ class CarunaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
                 if not account.metering_points:
                     errors["base"] = "no_metering_points"
                 elif len(account.metering_points) == 1:
-                    return await self._async_finish_entry(
-                        account.metering_points[0]
-                    )
+                    return await self._async_finish_entry(account.metering_points[0])
                 else:
                     return await self.async_step_metering_point()
 
@@ -164,9 +161,7 @@ class CarunaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: Mapping[str, Any], errors: dict[str, str]
     ) -> Account | None:
         """Validate credentials via the client boundary and map form errors."""
-        client = CarunaPlusClient(
-            user_input[CONF_USERNAME], user_input[CONF_PASSWORD]
-        )
+        client = CarunaPlusClient(user_input[CONF_USERNAME], user_input[CONF_PASSWORD])
         try:
             return await client.async_validate_account()
         except CarunaPlusAuthError:
@@ -176,9 +171,7 @@ class CarunaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         except CarunaPlusError:
             errors["base"] = "unknown"
         except Exception:
-            _LOGGER.exception(
-                "Unexpected error while validating the Caruna+ account"
-            )
+            _LOGGER.exception("Unexpected error while validating the Caruna+ account")
             errors["base"] = "unknown"
         finally:
             await client.async_close()

@@ -1,6 +1,6 @@
 """Integration tests for the Caruna+ sensor entities."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
 from homeassistant.config_entries import ConfigEntryState
@@ -62,7 +62,7 @@ async def test_sensors_created_with_stable_unique_ids(
     hass, mock_client_class, freezer
 ) -> None:
     """Setup creates sensors with GSRN unique IDs and canned values."""
-    freezer.move_to(datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc))
+    freezer.move_to(datetime(2026, 12, 30, 12, 0, tzinfo=UTC))
     await _setup(hass)
 
     hourly = hass.states.get(_entity_id(hass, "hourly_consumption"))
@@ -87,7 +87,7 @@ async def test_sensors_unavailable_on_update_failure(
     hass, mock_client_class, freezer
 ) -> None:
     """A failed refresh marks the entities unavailable."""
-    freezer.move_to(datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc))
+    freezer.move_to(datetime(2026, 12, 30, 12, 0, tzinfo=UTC))
     entry = await _setup(hass)
     mock_client_class.return_value.async_get_monthly_energy = AsyncMock(
         side_effect=CarunaPlusConnectionError("offline")
@@ -104,7 +104,7 @@ async def test_sensors_unavailable_on_update_failure(
 
 async def test_entities_survive_reload(hass, mock_client_class, freezer) -> None:
     """Unload and setup again recreates the same entities and IDs."""
-    freezer.move_to(datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc))
+    freezer.move_to(datetime(2026, 12, 30, 12, 0, tzinfo=UTC))
     entry = await _setup(hass)
     hourly_id = _entity_id(hass, "hourly_consumption")
 
@@ -123,7 +123,7 @@ async def test_auth_failure_starts_reauth_and_recovers(
     hass, mock_client_class, freezer
 ) -> None:
     """Auth failure during setup starts reauth; completing it recovers."""
-    freezer.move_to(datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc))
+    freezer.move_to(datetime(2026, 12, 30, 12, 0, tzinfo=UTC))
     mock_client_class.return_value.async_get_monthly_energy = AsyncMock(
         side_effect=CarunaPlusAuthError("rejected")
     )

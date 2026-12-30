@@ -1,10 +1,9 @@
 """Tests for backfill, DST analysis, data quality, and statistics import."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
-
 from homeassistant.components.recorder.models.statistics import StatisticMeanType
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
@@ -65,9 +64,7 @@ def test_expected_intervals_cover_dst_transitions() -> None:
 def test_interval_instant_normalizes_to_utc() -> None:
     """Interval identity is the UTC instant, independent of offset."""
     row = _row("2026-12-29T00:00:00+02:00", 1.0)
-    assert interval_instant(row) == datetime(
-        2026, 12, 28, 22, 0, tzinfo=timezone.utc
-    )
+    assert interval_instant(row) == datetime(2026, 12, 28, 22, 0, tzinfo=UTC)
 
 
 def test_analyze_day_detects_duplicate_instants() -> None:
@@ -82,7 +79,7 @@ def test_analyze_day_detects_duplicate_instants() -> None:
     assert len(analysis.rows) == 2
     assert len(analysis.duplicate_instants) == 1
     conflict = analysis.duplicate_instants[0]
-    assert conflict.instant == datetime(2026, 10, 25, 0, 0, tzinfo=timezone.utc)
+    assert conflict.instant == datetime(2026, 10, 25, 0, 0, tzinfo=UTC)
     assert conflict.kept is first
     assert conflict.dropped is second
     assert analysis.unique_rows == (first,)
@@ -144,8 +141,8 @@ async def test_import_day_metadata_and_rows(hass: HomeAssistant) -> None:
     assert metadata["mean_type"] == StatisticMeanType.ARITHMETIC
     assert metadata["has_sum"] is True
     assert [s["start"] for s in statistics] == [
-        datetime(2026, 12, 28, 22, 0, tzinfo=timezone.utc),
-        datetime(2026, 12, 29, 1, 0, tzinfo=timezone.utc),
+        datetime(2026, 12, 28, 22, 0, tzinfo=UTC),
+        datetime(2026, 12, 29, 1, 0, tzinfo=UTC),
     ]
     assert [s["state"] for s in statistics] == [1.0, 0.5]
     assert [s["sum"] for s in statistics] == [1.0, 1.5]
@@ -155,7 +152,7 @@ async def test_backfill_accumulates_and_repeats_identically(
     hass: HomeAssistant, freezer
 ) -> None:
     """A backfill run is chronological, cumulative, and repeatable."""
-    freezer.move_to(datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc))
+    freezer.move_to(datetime(2026, 12, 30, 12, 0, tzinfo=UTC))
     entry = _entry()
     entry.add_to_hass(hass)
     rows_by_day = {
@@ -238,7 +235,7 @@ async def test_backfill_service_registered_and_runs(
     hass: HomeAssistant, mock_client_class, freezer
 ) -> None:
     """The service is registered and imports the requested range."""
-    freezer.move_to(datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc))
+    freezer.move_to(datetime(2026, 12, 30, 12, 0, tzinfo=UTC))
     entry = _entry()
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)

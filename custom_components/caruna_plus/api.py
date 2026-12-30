@@ -27,11 +27,10 @@ sanitized fixtures, and the live read-only smoke test is phase 5 scope.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import parse_qsl, urljoin, urlsplit
@@ -178,7 +177,7 @@ def _wicket_redirect(text: str) -> str:
         raise CarunaPlusAuthError(
             "Caruna+ login did not complete after credentials were submitted"
         )
-    relative = text[start + len(marker) + 1:]
+    relative = text[start + len(marker) + 1 :]
     end = relative.find("]")
     if end < 0:
         raise CarunaPlusAuthError("Caruna+ login returned an incomplete redirect")
@@ -362,10 +361,7 @@ class CarunaPlusClient:
         await self._async_ensure_login()
         if self._customer_id is None:
             raise CarunaPlusResponseError("Caruna+ login returned no customer")
-        url = (
-            f"{API_BASE}/api/customers/{self._customer_id}"
-            f"/assets/{asset_id}/energy"
-        )
+        url = f"{API_BASE}/api/customers/{self._customer_id}/assets/{asset_id}/energy"
         payload = await self._async_get_json(url, params=params)
         if not isinstance(payload, list):
             raise CarunaPlusResponseError(
@@ -394,14 +390,10 @@ class CarunaPlusClient:
             self._clear_auth()
             if _retry_auth:
                 await self._async_login()
-                return await self._async_get_json(
-                    url, params=params, _retry_auth=False
-                )
+                return await self._async_get_json(url, params=params, _retry_auth=False)
             raise CarunaPlusAuthError("Caruna+ rejected the access token")
         if status >= 500:
-            raise CarunaPlusConnectionError(
-                f"Caruna+ service error (HTTP {status})"
-            )
+            raise CarunaPlusConnectionError(f"Caruna+ service error (HTTP {status})")
         if status != 200:
             raise CarunaPlusResponseError(
                 f"Caruna+ data request failed (HTTP {status})"
@@ -420,10 +412,7 @@ class CarunaPlusClient:
     def _token_expired(self) -> bool:
         if self._token_expires is None:
             return True
-        return (
-            datetime.now(timezone.utc)
-            >= self._token_expires - _TOKEN_EXPIRY_MARGIN
-        )
+        return datetime.now(UTC) >= self._token_expires - _TOKEN_EXPIRY_MARGIN
 
     async def _async_login(self) -> None:
         """Run the observed login flow; cache token, expiry and customer."""
@@ -438,8 +427,7 @@ class CarunaPlusClient:
         )
         if status != 200:
             raise CarunaPlusResponseError(
-                "Caruna+ login flow failed at authorization login"
-                f" (HTTP {status})"
+                f"Caruna+ login flow failed at authorization login (HTTP {status})"
             )
         payload = self._parse_json(text, step="authorization login")
         authorize_url = (
@@ -507,9 +495,7 @@ class CarunaPlusClient:
             )
         parser = _PageParser()
         parser.feed(text)
-        continue_url = urljoin(
-            after_login_url, parser.meta_refresh("post-login page")
-        )
+        continue_url = urljoin(after_login_url, parser.meta_refresh("post-login page"))
 
         # 6. The continue page form posts to commonauth.
         status, text, _ = await self._async_request(
@@ -521,9 +507,7 @@ class CarunaPlusClient:
             )
         parser = _PageParser()
         parser.feed(text)
-        commonauth_url = urljoin(
-            continue_url, parser.first_form_action("token form")
-        )
+        commonauth_url = urljoin(continue_url, parser.first_form_action("token form"))
 
         # 7. Post the form and follow redirect hops to the return URL.
         return_url = await self._async_post_following_redirects(
@@ -544,9 +528,7 @@ class CarunaPlusClient:
             data=token_fields,
         )
         if status != 200:
-            raise CarunaPlusAuthError(
-                f"Caruna+ token exchange failed (HTTP {status})"
-            )
+            raise CarunaPlusAuthError(f"Caruna+ token exchange failed (HTTP {status})")
         self._store_token(self._parse_json(text, step="token exchange"))
 
     def _store_token(self, payload: Any) -> None:
@@ -559,13 +541,9 @@ class CarunaPlusClient:
         expires = payload.get("expiresAt")
         user = payload.get("user")
         if not isinstance(token, str) or not token:
-            raise CarunaPlusResponseError(
-                "Caruna+ token exchange returned no token"
-            )
+            raise CarunaPlusResponseError("Caruna+ token exchange returned no token")
         if not isinstance(expires, str):
-            raise CarunaPlusResponseError(
-                "Caruna+ token exchange returned no expiry"
-            )
+            raise CarunaPlusResponseError("Caruna+ token exchange returned no expiry")
         try:
             expires_at = datetime.fromisoformat(expires)
         except ValueError:
@@ -580,9 +558,7 @@ class CarunaPlusClient:
             user.get("ownCustomerNumbers") if isinstance(user, dict) else None
         )
         if not isinstance(own_customers, list) or not own_customers:
-            raise CarunaPlusResponseError(
-                "Caruna+ token exchange returned no customer"
-            )
+            raise CarunaPlusResponseError("Caruna+ token exchange returned no customer")
         self._token = token
         self._token_expires = expires_at
         self._customer_id = str(own_customers[0])
@@ -641,7 +617,7 @@ class CarunaPlusClient:
             async with session.request(method, url, **kwargs) as resp:
                 text = await resp.text()
                 return resp.status, text, resp.headers
-        except (aiohttp.ClientError, asyncio.TimeoutError):
+        except TimeoutError, aiohttp.ClientError:
             raise CarunaPlusConnectionError(
                 f"Could not reach Caruna+ during {step}"
             ) from None
