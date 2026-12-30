@@ -94,3 +94,7 @@ uv pip install --python .venv/bin/python -r requirements_test.txt
 
 CI runs the test suite, ruff, hassfest, and HACS validation on every push and pull request.
 
+## License
+
+MIT, see [LICENSE](LICENSE).
+

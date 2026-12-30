@@ -59,6 +59,8 @@ Phase 5 (release) preparation completed on 2026-12-30; the live read-only smoke 
 
 CI note: the workflows run on GitHub after push. `gh` is not installed locally, so workflow results are reviewed in the GitHub Actions tab. hassfest and HACS validation run in CI only; the local structure script covers their static requirements.
 
+Release iteration log: commit `15a8d5d` fixed hassfest (recorder `after_dependencies` and `CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)`); hassfest and Test now pass on GitHub. HACS validation additionally requires public-repo metadata: description and topics are set by the user in GitHub Settings, the license is added as an MIT `LICENSE` file, and a placeholder brand icon is added at `custom_components/caruna_plus/brand/icon.png` (replaceable artwork).
+
 ## 1. Objective
 
 Build a read-only, HACS-compatible Home Assistant custom integration that retrieves historical electricity consumption for the user's apartment from Caruna+ and exposes it as Home Assistant sensors and long-term statistics.
