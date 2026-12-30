@@ -7,6 +7,14 @@ DOMAIN = "caruna_plus"
 CONF_ASSET_ID = "asset_id"
 CONF_CUSTOMER_ID = "customer_id"
 CONF_GSRN = "gsrn"
+CONF_BACKFILL_MODE = "backfill_mode"
+CONF_BACKFILL_DAYS = "backfill_days"
+CONF_BACKFILL_COMPLETED = "backfill_completed"
+CONF_BACKFILL_ATTEMPTED = "backfill_attempted"
+
+BACKFILL_DISABLED = "disabled"
+BACKFILL_RECENT = "recent"
+BACKFILL_ALL = "all"
 
 PLATFORMS: list[Platform] = [Platform.SENSOR]
 
@@ -20,3 +28,5 @@ MAX_MONTH_LOOKBACK = 2
 SERVICE_BACKFILL = "backfill"
 MAX_BACKFILL_DAYS = 62
 DEFAULT_BACKFILL_DAYS = 30
+MAX_HISTORY_MONTHS = 240
+EMPTY_HISTORY_MONTHS = 12

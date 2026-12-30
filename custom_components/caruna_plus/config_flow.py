@@ -25,11 +25,20 @@ from .api import (
     MeteringPoint,
 )
 from .const import (
+    BACKFILL_ALL,
+    BACKFILL_DISABLED,
+    BACKFILL_RECENT,
     CONF_ASSET_ID,
+    CONF_BACKFILL_ATTEMPTED,
+    CONF_BACKFILL_COMPLETED,
+    CONF_BACKFILL_DAYS,
+    CONF_BACKFILL_MODE,
     CONF_CUSTOMER_ID,
     CONF_GSRN,
+    DEFAULT_BACKFILL_DAYS,
     DEFAULT_SCAN_INTERVAL_MINUTES,
     DOMAIN,
+    MAX_BACKFILL_DAYS,
     MAX_SCAN_INTERVAL_MINUTES,
     MIN_SCAN_INTERVAL_MINUTES,
 )
@@ -40,6 +49,16 @@ CREDENTIALS_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_USERNAME): str,
         vol.Required(CONF_PASSWORD): str,
+        vol.Optional(CONF_BACKFILL_MODE, default=BACKFILL_DISABLED): vol.In(
+            {
+                BACKFILL_DISABLED: "Disabled",
+                BACKFILL_RECENT: "Recent days",
+                BACKFILL_ALL: "All available history",
+            }
+        ),
+        vol.Optional(CONF_BACKFILL_DAYS, default=DEFAULT_BACKFILL_DAYS): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=MAX_BACKFILL_DAYS)
+        ),
     }
 )
 
@@ -58,6 +77,8 @@ class CarunaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         """Initialize flow state."""
         self._credentials: dict[str, str] = {}
         self._account: Account | None = None
+        self._backfill_mode = BACKFILL_DISABLED
+        self._backfill_days = DEFAULT_BACKFILL_DAYS
 
     @staticmethod
     @callback
@@ -81,6 +102,12 @@ class CarunaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_PASSWORD: user_input[CONF_PASSWORD],
                 }
                 self._account = account
+                self._backfill_mode = user_input.get(
+                    CONF_BACKFILL_MODE, BACKFILL_DISABLED
+                )
+                self._backfill_days = user_input.get(
+                    CONF_BACKFILL_DAYS, DEFAULT_BACKFILL_DAYS
+                )
                 if not account.metering_points:
                     errors["base"] = "no_metering_points"
                 elif len(account.metering_points) == 1:
@@ -197,6 +224,10 @@ class CarunaPlusConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_ASSET_ID: point.asset_id,
                 CONF_GSRN: point.gsrn,
             },
+            options={
+                CONF_BACKFILL_MODE: self._backfill_mode,
+                CONF_BACKFILL_DAYS: self._backfill_days,
+            },
         )
 
 
@@ -206,23 +237,56 @@ class CarunaPlusOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Manage the polling interval option."""
+        """Manage polling and automatic backfill options."""
+        current_mode = self.config_entry.options.get(
+            CONF_BACKFILL_MODE, BACKFILL_DISABLED
+        )
+        current_days = self.config_entry.options.get(
+            CONF_BACKFILL_DAYS, DEFAULT_BACKFILL_DAYS
+        )
         if user_input is not None:
+            backfill_changed = user_input[CONF_BACKFILL_MODE] != current_mode or (
+                user_input[CONF_BACKFILL_MODE] == BACKFILL_RECENT
+                and user_input[CONF_BACKFILL_DAYS] != current_days
+            )
+            if backfill_changed:
+                self.hass.config_entries.async_update_entry(
+                    self.config_entry,
+                    data={
+                        key: value
+                        for key, value in self.config_entry.data.items()
+                        if key
+                        not in (
+                            CONF_BACKFILL_ATTEMPTED,
+                            CONF_BACKFILL_COMPLETED,
+                        )
+                    },
+                )
             return self.async_create_entry(data=user_input)
-        current = self.config_entry.options.get(
+        current_scan = self.config_entry.options.get(
             CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_MINUTES
         )
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_SCAN_INTERVAL, default=current): vol.All(
+                    vol.Required(CONF_SCAN_INTERVAL, default=current_scan): vol.All(
                         vol.Coerce(int),
                         vol.Range(
                             min=MIN_SCAN_INTERVAL_MINUTES,
                             max=MAX_SCAN_INTERVAL_MINUTES,
                         ),
-                    )
+                    ),
+                    vol.Required(CONF_BACKFILL_MODE, default=current_mode): vol.In(
+                        {
+                            BACKFILL_DISABLED: "Disabled",
+                            BACKFILL_RECENT: "Recent days",
+                            BACKFILL_ALL: "All available history",
+                        }
+                    ),
+                    vol.Required(CONF_BACKFILL_DAYS, default=current_days): vol.All(
+                        vol.Coerce(int), vol.Range(min=1, max=MAX_BACKFILL_DAYS)
+                    ),
                 }
             ),
         )

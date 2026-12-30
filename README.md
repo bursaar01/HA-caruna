@@ -34,9 +34,10 @@ Read-only Home Assistant custom integration that retrieves historical electricit
 
 1. Go to Settings, Devices and Services, Add Integration, and select **Caruna+**.
 2. Enter your Caruna+ username and password. Credentials are entered only in the Home Assistant UI and stored in the config entry.
-3. If several consumption metering points are found, select one. Each metering point is added as a separate entry.
+3. Optionally choose **Automatic backfill**: **Disabled** (default), **Recent days** (`1-62`), or **All available history**. Recent mode also uses the **Recent backfill days** field.
+4. If several consumption metering points are found, select one. Each metering point is added as a separate entry.
 
-Options (polling interval, 5-1440 minutes, default 30) are available from the integration entry.
+Options (polling interval, 5-1440 minutes, default 30, and automatic backfill mode/range) are available from the integration entry. Changing the effective backfill mode or range clears its completion and attempt markers and schedules a new run; polling-only or irrelevant field changes preserve them.
 
 ## Sensors
 
@@ -50,7 +51,9 @@ Unique IDs and device identifiers use the stable metering-point GSRN. Device and
 
 ## Backfill and the Energy Dashboard
 
-The `caruna_plus.backfill` service imports historical intervals into long-term statistics:
+During initial setup, **Automatic backfill** offers **Disabled** (default), **Recent days**, and **All available history**; the same settings can be changed later from the integration Options. Recent mode imports the selected `1-62` days ending yesterday. All-history mode probes monthly data backward for the oldest importable interval, then imports oldest-first in 62-day chunks with a continuous cumulative sum. This can make many read-only requests. Automatic runs first require yesterday to contain a complete set of measured intervals; an unpublished or partial latest day is not marked complete. A failed attempt is recorded once per end date: same-day restarts do not repeat it, a later end date can retry, and changing backfill options re-arms immediately. Successful completion is stored in the config entry so restarts do not repeat it. Failures are logged without blocking sensor setup.
+
+For a manual import, the `caruna_plus.backfill` service imports historical intervals into long-term statistics:
 
 1. Open Developer Tools, Actions, and select `caruna_plus.backfill`.
 2. Optionally set start and end dates (default: the last 30 days ending yesterday, maximum 62 days per run).
@@ -59,7 +62,7 @@ The `caruna_plus.backfill` service imports historical intervals into long-term s
 Notes:
 
 - Repeated runs of the same range are idempotent: rows are keyed by UTC interval start and the recorder updates existing rows.
-- The cumulative sum is computed per run from zero in chronological order, so backfill complete ranges from a fixed start date rather than overlapping partial ranges.
+- The cumulative sum starts from zero at the selected range start and continues chronologically across automatic chunks. Avoid overlapping different ranges: the recorder upserts on interval start, so the last writer wins and overlapping runs can produce discontinuous sums.
 - Null and negative readings are excluded from import but counted in the integration log summary.
 
 ## Privacy and security
@@ -76,6 +79,7 @@ Notes:
 - Status codes are preserved raw. Status 150 was observed on all sampled rows but has no official mapping.
 - Only one metering point was observed during development; multiple-point behavior is untested.
 - Live DST-transition behavior is untested; handling is verified with synthetic transition days.
+- Automatic oldest-date discovery probes at most 240 months (20 years) and stops after 12 consecutive empty months once data has been found. Caruna empty-month responses and retention limits remain live-verification items.
 - Live compatibility with the current Caruna+ portal is confirmed by the user as part of release testing (see below).
 
 ## Live verification checklist
@@ -85,8 +89,9 @@ After installing in a real Home Assistant instance:
 1. Add the integration with your Caruna+ credentials and confirm the sensors appear.
 2. Compare the hourly and daily sensor values with the Caruna+ portal for the same day.
 3. Run `caruna_plus.backfill` for a recent range and confirm the statistic appears in Developer Tools, Statistics.
-4. Add the statistic to the Energy Dashboard and confirm the bars match the portal.
-5. Confirm reauthentication works: update the entry credentials and reload.
+4. If automatic backfill was enabled, confirm it completes once and is not repeated after a restart.
+5. Add the statistic to the Energy Dashboard and confirm the bars match the portal.
+6. Confirm reauthentication works: update the entry credentials and reload.
 
 ## Development
 

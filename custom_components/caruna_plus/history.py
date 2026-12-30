@@ -36,16 +36,26 @@ from homeassistant.helpers import config_validation as cv
 from .api import (
     HELSINKI,
     CarunaPlusAuthError,
+    CarunaPlusClient,
     CarunaPlusConnectionError,
     CarunaPlusResponseError,
     EnergyInterval,
 )
 from .const import (
+    BACKFILL_ALL,
+    BACKFILL_DISABLED,
+    BACKFILL_RECENT,
     CONF_ASSET_ID,
+    CONF_BACKFILL_ATTEMPTED,
+    CONF_BACKFILL_COMPLETED,
+    CONF_BACKFILL_DAYS,
+    CONF_BACKFILL_MODE,
     CONF_GSRN,
     DEFAULT_BACKFILL_DAYS,
     DOMAIN,
+    EMPTY_HISTORY_MONTHS,
     MAX_BACKFILL_DAYS,
+    MAX_HISTORY_MONTHS,
     SERVICE_BACKFILL,
 )
 from .coordinator import CarunaPlusCoordinator
@@ -93,6 +103,7 @@ class BackfillResult:
     conflicts: int
     nulls: int
     negatives: int
+    cumulative: float = 0.0
 
 
 def interval_instant(row: EnergyInterval) -> datetime:
@@ -204,8 +215,10 @@ async def async_backfill_entry(
     coordinator: CarunaPlusCoordinator,
     start: date,
     end: date,
+    *,
+    sum_baseline: float = 0.0,
 ) -> BackfillResult:
-    """Fetch and import each day in the range, chronologically."""
+    """Fetch and import each day chronologically from the sum baseline."""
     if end < start:
         raise HomeAssistantError("Backfill end date is before the start date")
     if (end - start).days + 1 > MAX_BACKFILL_DAYS:
@@ -220,7 +233,7 @@ async def async_backfill_entry(
     conflicts = 0
     nulls = 0
     negatives = 0
-    cumulative = 0.0
+    cumulative = sum_baseline
     day = start
     while day <= end:
         try:
@@ -248,6 +261,178 @@ async def async_backfill_entry(
         conflicts=conflicts,
         nulls=nulls,
         negatives=negatives,
+        cumulative=cumulative,
+    )
+
+
+async def async_backfill_chunked(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    coordinator: CarunaPlusCoordinator,
+    start: date,
+    end: date,
+) -> BackfillResult:
+    """Import any range chronologically in chunks of at most 62 days."""
+    if end < start:
+        raise HomeAssistantError("Backfill end date is before the start date")
+    days = 0
+    imported = 0
+    conflicts = 0
+    nulls = 0
+    negatives = 0
+    cumulative = 0.0
+    chunk_start = start
+    while chunk_start <= end:
+        chunk_end = min(chunk_start + timedelta(days=MAX_BACKFILL_DAYS - 1), end)
+        result = await async_backfill_entry(
+            hass,
+            entry,
+            coordinator,
+            chunk_start,
+            chunk_end,
+            sum_baseline=cumulative,
+        )
+        days += result.days
+        imported += result.imported
+        conflicts += result.conflicts
+        nulls += result.nulls
+        negatives += result.negatives
+        cumulative = result.cumulative
+        chunk_start = chunk_end + timedelta(days=1)
+    return BackfillResult(
+        days=days,
+        imported=imported,
+        conflicts=conflicts,
+        nulls=nulls,
+        negatives=negatives,
+        cumulative=cumulative,
+    )
+
+
+async def async_find_oldest_energy_date(
+    client: CarunaPlusClient, asset_id: str, end: date
+) -> date:
+    """Probe monthly data backward for the oldest importable interval."""
+    year, month = end.year, end.month
+    oldest: date | None = None
+    empty_months = 0
+    for _ in range(MAX_HISTORY_MONTHS):
+        try:
+            rows = await client.async_get_monthly_energy(asset_id, year, month)
+        except CarunaPlusAuthError:
+            raise HomeAssistantError(
+                "Caruna+ authentication failed; reauthenticate the integration"
+            ) from None
+        except (CarunaPlusConnectionError, CarunaPlusResponseError) as err:
+            raise HomeAssistantError(
+                f"Caruna+ history discovery failed: {err}"
+            ) from None
+        measured = [
+            row
+            for row in rows
+            if row.total_consumption is not None and row.total_consumption >= 0
+        ]
+        if measured:
+            empty_months = 0
+            month_oldest = min(
+                row.timestamp.astimezone(HELSINKI).date() for row in measured
+            )
+            if oldest is None or month_oldest < oldest:
+                oldest = month_oldest
+        else:
+            empty_months += 1
+            if oldest is not None and empty_months >= EMPTY_HISTORY_MONTHS:
+                break
+        if month == 1:
+            year, month = year - 1, 12
+        else:
+            month -= 1
+    if oldest is None:
+        raise HomeAssistantError("Caruna+ history discovery found no consumption data")
+    return oldest
+
+
+async def async_validate_backfill_end(
+    client: CarunaPlusClient, asset_id: str, day: date
+) -> None:
+    """Require a complete latest day before marking automatic completion."""
+    try:
+        rows = await client.async_get_daily_energy(asset_id, day)
+    except CarunaPlusAuthError:
+        raise HomeAssistantError(
+            "Caruna+ authentication failed; reauthenticate the integration"
+        ) from None
+    except (CarunaPlusConnectionError, CarunaPlusResponseError) as err:
+        raise HomeAssistantError(
+            f"Caruna+ backfill end validation failed: {err}"
+        ) from None
+    analysis = analyze_day(day, rows)
+    if (
+        len(analysis.unique_rows) != analysis.expected_intervals
+        or analysis.null_consumption_count > 0
+    ):
+        raise HomeAssistantError(
+            "Caruna+ latest day is incomplete; automatic backfill was not completed"
+        )
+
+
+def is_automatic_backfill_due(entry: ConfigEntry) -> bool:
+    """Return whether an enabled run is due for the current end date."""
+    mode = entry.options.get(CONF_BACKFILL_MODE, BACKFILL_DISABLED)
+    if mode not in (BACKFILL_RECENT, BACKFILL_ALL):
+        return False
+    if entry.data.get(CONF_BACKFILL_COMPLETED):
+        return False
+    end = datetime.now(HELSINKI).date() - timedelta(days=1)
+    return entry.data.get(CONF_BACKFILL_ATTEMPTED) != end.isoformat()
+
+
+async def async_automatic_backfill(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Run the configured one-time backfill and record its completion."""
+    if not is_automatic_backfill_due(entry):
+        return
+    mode = entry.options[CONF_BACKFILL_MODE]
+    end = datetime.now(HELSINKI).date() - timedelta(days=1)
+    coordinator = getattr(entry, "runtime_data", None)
+    if coordinator is None:
+        return
+    try:
+        hass.config_entries.async_update_entry(
+            entry,
+            data={**entry.data, CONF_BACKFILL_ATTEMPTED: end.isoformat()},
+        )
+        await async_validate_backfill_end(
+            coordinator.client, entry.data[CONF_ASSET_ID], end
+        )
+        if mode == BACKFILL_RECENT:
+            days = entry.options.get(CONF_BACKFILL_DAYS, DEFAULT_BACKFILL_DAYS)
+            start = end - timedelta(days=days - 1)
+        else:
+            start = await async_find_oldest_energy_date(
+                coordinator.client, entry.data[CONF_ASSET_ID], end
+            )
+        result = await async_backfill_chunked(hass, entry, coordinator, start, end)
+        hass.config_entries.async_update_entry(
+            entry,
+            data={**entry.data, CONF_BACKFILL_COMPLETED: end.isoformat()},
+        )
+    except HomeAssistantError as err:
+        _LOGGER.warning("Caruna+ automatic backfill failed: %s", err)
+        return
+    except Exception as err:
+        _LOGGER.warning(
+            "Caruna+ automatic backfill failed unexpectedly (%s)",
+            type(err).__name__,
+        )
+        return
+    _LOGGER.info(
+        "Caruna+ automatic backfill finished: %s days, %s intervals imported, "
+        "%s duplicate instants, %s nulls, %s negatives",
+        result.days,
+        result.imported,
+        result.conflicts,
+        result.nulls,
+        result.negatives,
     )
 
 

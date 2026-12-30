@@ -11,7 +11,11 @@ from homeassistant.helpers.typing import ConfigType
 from .api import CarunaPlusClient
 from .const import DOMAIN, PLATFORMS
 from .coordinator import CarunaPlusCoordinator
-from .history import async_register_backfill_service
+from .history import (
+    async_automatic_backfill,
+    async_register_backfill_service,
+    is_automatic_backfill_due,
+)
 
 type CarunaPlusConfigEntry = ConfigEntry[CarunaPlusCoordinator]
 
@@ -39,6 +43,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: CarunaPlusConfigEntry) -
         raise
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    if is_automatic_backfill_due(entry):
+        entry.async_create_background_task(
+            hass,
+            async_automatic_backfill(hass, entry),
+            f"{DOMAIN} automatic backfill",
+        )
     return True
 
 

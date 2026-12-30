@@ -4,6 +4,8 @@ import logging
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
+import pytest
+import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_SCAN_INTERVAL, CONF_USERNAME
@@ -18,10 +20,19 @@ from custom_components.caruna_plus.api import (
     CarunaPlusError,
     MeteringPoint,
 )
+from custom_components.caruna_plus.config_flow import CREDENTIALS_SCHEMA
 from custom_components.caruna_plus.const import (
+    BACKFILL_ALL,
+    BACKFILL_DISABLED,
+    BACKFILL_RECENT,
     CONF_ASSET_ID,
+    CONF_BACKFILL_ATTEMPTED,
+    CONF_BACKFILL_COMPLETED,
+    CONF_BACKFILL_DAYS,
+    CONF_BACKFILL_MODE,
     CONF_CUSTOMER_ID,
     CONF_GSRN,
+    DEFAULT_BACKFILL_DAYS,
     DOMAIN,
 )
 
@@ -64,6 +75,11 @@ ENTRY_DATA = {
     CONF_GSRN: GSRN_ONE,
 }
 
+ENTRY_OPTIONS = {
+    CONF_BACKFILL_MODE: BACKFILL_DISABLED,
+    CONF_BACKFILL_DAYS: DEFAULT_BACKFILL_DAYS,
+}
+
 
 def _mock_client(mock_class, *, account=None, side_effect=None) -> None:
     """Configure the patched client class for a test."""
@@ -88,6 +104,33 @@ async def _start_user_flow(hass: HomeAssistant):
     return result
 
 
+@pytest.mark.parametrize("days", [1, 62])
+def test_backfill_days_schema_accepts_boundaries(days) -> None:
+    """Recent backfill accepts the minimum and maximum day counts."""
+    validated = CREDENTIALS_SCHEMA(
+        {
+            **USER_INPUT,
+            CONF_BACKFILL_MODE: BACKFILL_RECENT,
+            CONF_BACKFILL_DAYS: days,
+        }
+    )
+
+    assert validated[CONF_BACKFILL_DAYS] == days
+
+
+@pytest.mark.parametrize("days", [-1, 0, 63])
+def test_backfill_days_schema_rejects_invalid_values(days) -> None:
+    """Recent backfill rejects values outside the supported range."""
+    with pytest.raises(vol.Invalid):
+        CREDENTIALS_SCHEMA(
+            {
+                **USER_INPUT,
+                CONF_BACKFILL_MODE: BACKFILL_RECENT,
+                CONF_BACKFILL_DAYS: days,
+            }
+        )
+
+
 async def test_user_flow_single_metering_point(
     hass: HomeAssistant, mock_client_class
 ) -> None:
@@ -103,9 +146,39 @@ async def test_user_flow_single_metering_point(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Caruna+"
     assert result["data"] == _entry_data()
+    assert result["options"] == ENTRY_OPTIONS
     entry = result["result"]
     assert entry.unique_id == GSRN_ONE
     assert entry.state is ConfigEntryState.LOADED
+
+
+@pytest.mark.parametrize(
+    "mode,days",
+    [(BACKFILL_RECENT, 14), (BACKFILL_ALL, DEFAULT_BACKFILL_DAYS)],
+)
+async def test_user_flow_stores_automatic_backfill_mode(
+    hass: HomeAssistant, mode, days
+) -> None:
+    """The selected automatic backfill mode and range are stored."""
+    with (
+        patch(CLIENT_PATH) as mock_class,
+        patch("custom_components.caruna_plus.async_setup_entry", return_value=True),
+    ):
+        _mock_client(mock_class, account=SINGLE_ACCOUNT)
+        result = await _start_user_flow(hass)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {
+                **USER_INPUT,
+                CONF_BACKFILL_MODE: mode,
+                CONF_BACKFILL_DAYS: days,
+            },
+        )
+        await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["options"][CONF_BACKFILL_MODE] == mode
+    assert result["options"][CONF_BACKFILL_DAYS] == days
 
 
 async def test_user_flow_invalid_auth(hass: HomeAssistant) -> None:
@@ -219,7 +292,17 @@ async def test_reauth_flow(hass: HomeAssistant, mock_client_class) -> None:
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=GSRN_ONE,
-        data=_entry_data(**{CONF_PASSWORD: "old-password"}),
+        data=_entry_data(
+            **{
+                CONF_PASSWORD: "old-password",
+                CONF_BACKFILL_ATTEMPTED: "2026-12-29",
+                CONF_BACKFILL_COMPLETED: "2026-12-29",
+            }
+        ),
+        options={
+            CONF_BACKFILL_MODE: BACKFILL_ALL,
+            CONF_BACKFILL_DAYS: DEFAULT_BACKFILL_DAYS,
+        },
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -248,6 +331,9 @@ async def test_reauth_flow(hass: HomeAssistant, mock_client_class) -> None:
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reauth_successful"
     assert entry.data[CONF_PASSWORD] == "new-password"
+    assert entry.data[CONF_BACKFILL_ATTEMPTED] == "2026-12-29"
+    assert entry.data[CONF_BACKFILL_COMPLETED] == "2026-12-29"
+    assert entry.options[CONF_BACKFILL_MODE] == BACKFILL_ALL
     assert entry.state is ConfigEntryState.LOADED
 
 
@@ -290,7 +376,12 @@ async def test_options_flow_updates_scan_interval(
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=GSRN_ONE,
-        data=_entry_data(),
+        data=_entry_data(
+            **{
+                CONF_BACKFILL_ATTEMPTED: "2026-12-29",
+                CONF_BACKFILL_COMPLETED: "2026-12-29",
+            }
+        ),
         options={CONF_SCAN_INTERVAL: 30},
     )
     entry.add_to_hass(hass)
@@ -308,5 +399,97 @@ async def test_options_flow_updates_scan_interval(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_SCAN_INTERVAL] == 60
+    assert entry.options[CONF_BACKFILL_MODE] == BACKFILL_DISABLED
+    assert entry.data[CONF_BACKFILL_ATTEMPTED] == "2026-12-29"
+    assert entry.data[CONF_BACKFILL_COMPLETED] == "2026-12-29"
     assert entry.state is ConfigEntryState.LOADED
     assert entry.runtime_data.update_interval == timedelta(minutes=60)
+
+
+async def test_options_flow_backfill_change_clears_completion(
+    hass: HomeAssistant, mock_client_class, freezer
+) -> None:
+    """Changing backfill settings clears completion and schedules a new run."""
+    freezer.move_to(datetime(2026, 12, 30, 12, 0, tzinfo=UTC))
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=GSRN_ONE,
+        data=_entry_data(
+            **{
+                CONF_BACKFILL_ATTEMPTED: "2026-12-29",
+                CONF_BACKFILL_COMPLETED: "2026-12-29",
+            }
+        ),
+        options={
+            CONF_SCAN_INTERVAL: 30,
+            CONF_BACKFILL_MODE: BACKFILL_DISABLED,
+            CONF_BACKFILL_DAYS: DEFAULT_BACKFILL_DAYS,
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    with patch.object(entry, "async_create_background_task") as mock_task:
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {
+                CONF_SCAN_INTERVAL: 30,
+                CONF_BACKFILL_MODE: BACKFILL_ALL,
+                CONF_BACKFILL_DAYS: DEFAULT_BACKFILL_DAYS,
+            },
+        )
+        await hass.async_block_till_done()
+        mock_task.assert_called_once()
+        mock_task.call_args.args[1].close()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert CONF_BACKFILL_ATTEMPTED not in entry.data
+    assert CONF_BACKFILL_COMPLETED not in entry.data
+    assert entry.options[CONF_BACKFILL_MODE] == BACKFILL_ALL
+    assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_options_flow_irrelevant_days_change_preserves_completion(
+    hass: HomeAssistant, mock_client_class, freezer
+) -> None:
+    """Editing unused day count in all-history mode does not restart import."""
+    freezer.move_to(datetime(2026, 12, 30, 12, 0, tzinfo=UTC))
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=GSRN_ONE,
+        data=_entry_data(
+            **{
+                CONF_BACKFILL_ATTEMPTED: "2026-12-29",
+                CONF_BACKFILL_COMPLETED: "2026-12-29",
+            }
+        ),
+        options={
+            CONF_SCAN_INTERVAL: 30,
+            CONF_BACKFILL_MODE: BACKFILL_ALL,
+            CONF_BACKFILL_DAYS: DEFAULT_BACKFILL_DAYS,
+        },
+    )
+    entry.add_to_hass(hass)
+
+    with patch.object(entry, "async_create_background_task") as mock_task:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {
+                CONF_SCAN_INTERVAL: 30,
+                CONF_BACKFILL_MODE: BACKFILL_ALL,
+                CONF_BACKFILL_DAYS: 14,
+            },
+        )
+        await hass.async_block_till_done()
+
+    mock_task.assert_not_called()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.data[CONF_BACKFILL_ATTEMPTED] == "2026-12-29"
+    assert entry.data[CONF_BACKFILL_COMPLETED] == "2026-12-29"
+    assert entry.options[CONF_BACKFILL_DAYS] == 14
+    assert entry.state is ConfigEntryState.LOADED

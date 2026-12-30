@@ -6,7 +6,9 @@
         "description": "Enter your Caruna+ account credentials. The integration is read-only.",
         "data": {
           "username": "Username",
-          "password": "Password"
+          "password": "Password",
+          "backfill_mode": "Automatic backfill",
+          "backfill_days": "Recent backfill days"
         }
       },
       "metering_point": {
@@ -41,7 +43,9 @@
       "init": {
         "title": "Caruna+ options",
         "data": {
-          "scan_interval": "Polling interval in minutes"
+          "scan_interval": "Polling interval in minutes",
+          "backfill_mode": "Automatic backfill",
+          "backfill_days": "Recent backfill days"
         }
       }
     }
